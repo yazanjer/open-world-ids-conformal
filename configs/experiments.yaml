@@ -1,0 +1,37 @@
+# Experimental configuration of SP-18 (values as used by src/owids; the code reads env overrides only for caps).
+data:
+  cic2017: {source: "CICIDS2017_improved.zip (Engelen et al. 2021)", drop: [Attempted], min_family: 100,
+            merge: {"Infiltration - Portscan": PortScan}}
+  cic2018: {source: "CSECICIDS2018_improved.zip (Liu et al. 2022)", drop: [Attempted], benign_frac_per_day: 0.03,
+            attack_cap_per_label: 60000, min_family: 100}
+  unsw:    {source: "UNSW-NB15 official train+test partitions (pooled)", min_family: 100}
+  cleaning: [drop inf/NaN, drop duplicates on features+family, drop families < 100 flows]
+lofo:
+  seeds: [0, 1, 2, 3, 4]
+  k2: {pairs: 10, pair_rng_seed: 12345, seeds: [0, 1, 2], datasets: [cic2017, unsw]}
+  caps: {BENIGN_CAP: 150000, FAMILY_CAP: 25000, UNKNOWN_CAP: 20000}
+  split: {train: 0.6, cal: 0.2, test: 0.2, val_from_train: 0.1}
+  alphas: [0.01, 0.05, 0.10]
+  mondrian: {taxonomy: predicted_class, min_group: 50}
+  combo_components: [lgb_energy, knn_in, ae_rec]   # ECDFs fitted on the validation fold
+models:
+  lightgbm: {n_estimators: 400, learning_rate: 0.1, num_leaves: 63, class_weight: balanced, reg_lambda: 1.0, early_stopping: 30}
+  mlp: {hidden: [256, 128, 64], batchnorm: true, dropout: 0.1, epochs: 40, patience: 5, loss: weighted_ce}
+  autoencoder: {hidden: [128, 16, 128], epochs: 40}
+  knn: {k: 10, max_ref: 50000}
+  iforest: {n_estimators: 200}
+stream:
+  datasets: [cic2017, cic2018]
+  seeds: [0, 1, 2, 3, 4]
+  init_days: 2
+  window: 2000
+  budget: 20
+  alpha: 0.05
+  benign_total: 150000
+  attack_cap: 8000
+  cal_frac: 0.3
+  learner: {lightgbm_trees: 150, num_leaves: 31, min_child_samples: 3, benign_cap: 30000, knn_max_ref: 20000,
+            scores: [lgb_energy, knn_in], combine: max, binary_logits: symmetric}
+  strategies: [static, random, uncertainty, conformal, conformal_prop, full]
+  conformal_query: {clusters: "max(2, B/4)", per_cluster: "half nearest centroid, half random"}
+  propagation: {min_queries: 3, agreement: 0.8, pseudo_labels_for_calibration: false}
